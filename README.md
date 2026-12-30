@@ -107,6 +107,10 @@ include Micrometer trace and span IDs, and tracing can be exported to Zipkin.
    `127.0.0.1:5433`. The databases and their users are created only when the
    data volume is first initialised; changing a password in `.env` later does
    not update the database.
+   To rotate the local PostgreSQL role passwords and service secrets together,
+   run `.\rotate-secrets.ps1`. It starts PostgreSQL if needed and retains the
+   data volume. Restart application services afterward so they load the new
+   values.
 
 Compose reads `.env`, but the Java services do not. Export the values in each
 terminal that runs a service, for example in PowerShell:
