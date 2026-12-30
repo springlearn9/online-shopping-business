@@ -1,0 +1,84 @@
+server:
+  port: 8080
+
+spring:
+  reactor:
+    context-propagation: auto
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWKS_URI:http://localhost:8082/.well-known/jwks.json}
+          issuer-uri: ${JWT_ISSUER:http://online-shopping/token-service}
+          audiences: ${JWT_AUDIENCE:online-shopping-api}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  cloud:
+    gateway:
+      server:
+        webflux:
+          default-filters:
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@clientAddressKeyResolver}"
+                throw-on-limit: true
+                redis-rate-limiter.replenishRate: ${RATE_LIMIT_REPLENISH:10}
+                redis-rate-limiter.burstCapacity: ${RATE_LIMIT_BURST:20}
+          routes:
+            - id: user-service
+              uri: ${USER_SERVICE_URI:lb://user-service}
+              predicates:
+                - Path=/api/users/**
+            - id: token-login
+              uri: ${TOKEN_SERVICE_URI:lb://token-service}
+              predicates:
+                - Path=/api/tokens/login
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@loginClientAddressKeyResolver}"
+                    throw-on-limit: true
+                    redis-rate-limiter.replenishRate: ${LOGIN_RATE_LIMIT_REPLENISH:1}
+                    redis-rate-limiter.burstCapacity: ${LOGIN_RATE_LIMIT_BURST:5}
+            - id: token-service
+              uri: ${TOKEN_SERVICE_URI:lb://token-service}
+              predicates:
+                - Path=/api/tokens/**
+            - id: product-service
+              uri: ${PRODUCT_SERVICE_URI:lb://product-service}
+              predicates:
+                - Path=/api/products/**
+            - id: inventory-service
+              uri: ${INVENTORY_SERVICE_URI:lb://inventory-service}
+              predicates:
+                - Path=/api/inventory/**
+            - id: cart-service
+              uri: ${CART_SERVICE_URI:lb://cart-service}
+              predicates:
+                - Path=/api/carts/**
+            - id: order-service
+              uri: ${ORDER_SERVICE_URI:lb://order-service}
+              predicates:
+                - Path=/api/orders/**
+            - id: payment-service
+              uri: ${PAYMENT_SERVICE_URI:lb://payment-service}
+              predicates:
+                - Path=/api/payments/**
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+logging:
+  structured:
+    format:
+      console: logstash

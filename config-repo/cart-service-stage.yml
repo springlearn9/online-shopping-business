@@ -1,0 +1,26 @@
+spring:
+  datasource:
+    url: ${CART_DB_URL}
+    username: ${CART_DB_USERNAME}
+    password: ${CART_DB_PASSWORD}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWKS_URI}
+          issuer-uri: ${JWT_ISSUER}
+          audiences: ${JWT_AUDIENCE}
+
+app:
+  internal:
+    service-secret: ${INTERNAL_SERVICE_SECRET}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL}
+
+management:
+  tracing:
+    sampling:
+      probability: 0.5

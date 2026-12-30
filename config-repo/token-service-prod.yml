@@ -1,0 +1,24 @@
+spring:
+  datasource:
+    url: ${TOKEN_DB_URL}
+    username: ${TOKEN_DB_USERNAME}
+
+app:
+  jwt:
+    issuer: ${JWT_ISSUER}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL}
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+management:
+  tracing:
+    sampling:
+      probability: 0.1

@@ -1,0 +1,103 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    ports:
+      - "127.0.0.1:5433:5432"
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      USER_DB_PASSWORD: ${USER_DB_PASSWORD:-}
+      TOKEN_DB_PASSWORD: ${TOKEN_DB_PASSWORD:-}
+      PRODUCT_DB_PASSWORD: ${PRODUCT_DB_PASSWORD:-}
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:-}
+      CART_DB_PASSWORD: ${CART_DB_PASSWORD:-}
+      ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:-}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  product-db-init:
+    image: postgres:18-alpine
+    profiles: ["db-init"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:-}
+      PRODUCT_DB_PASSWORD: ${PRODUCT_DB_PASSWORD:-}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - 'psql -v ON_ERROR_STOP=1 -v product_password="$${PRODUCT_DB_PASSWORD}" -f /docker-entrypoint-initdb.d/product-db.sql'
+    volumes:
+      - ./docker/postgres/product-db.sql:/docker-entrypoint-initdb.d/product-db.sql:ro
+
+  inventory-db-init:
+    image: postgres:18-alpine
+    profiles: ["db-init"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:-}
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:-}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - 'psql -v ON_ERROR_STOP=1 -v inventory_password="$${INVENTORY_DB_PASSWORD}" -f /docker-entrypoint-initdb.d/inventory-db.sql'
+    volumes:
+      - ./docker/postgres/inventory-db.sql:/docker-entrypoint-initdb.d/inventory-db.sql:ro
+
+  cart-db-init:
+    image: postgres:18-alpine
+    profiles: ["db-init"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:-}
+      CART_DB_PASSWORD: ${CART_DB_PASSWORD:-}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - 'psql -v ON_ERROR_STOP=1 -v cart_password="$${CART_DB_PASSWORD}" -f /docker-entrypoint-initdb.d/cart-db.sql'
+    volumes:
+      - ./docker/postgres/cart-db.sql:/docker-entrypoint-initdb.d/cart-db.sql:ro
+
+  order-db-init:
+    image: postgres:18-alpine
+    profiles: ["db-init"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:-}
+      ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:-}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - 'psql -v ON_ERROR_STOP=1 -v order_password="$${ORDER_DB_PASSWORD}" -f /docker-entrypoint-initdb.d/order-db.sql'
+    volumes:
+      - ./docker/postgres/order-db.sql:/docker-entrypoint-initdb.d/order-db.sql:ro
+
+  redis:
+    image: redis:8.4-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:

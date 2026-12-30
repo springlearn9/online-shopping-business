@@ -1,0 +1,15 @@
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWKS_URI}
+          issuer-uri: ${JWT_ISSUER}
+  data:
+    redis:
+      host: ${REDIS_HOST}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL}
