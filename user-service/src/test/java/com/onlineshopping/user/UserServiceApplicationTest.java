@@ -159,6 +159,32 @@ class UserServiceApplicationTest {
     }
 
     @Test
+    void locksAccountsAfterRepeatedFailuresAndAllowsLoginAfterLockExpires() throws Exception {
+        String email = "lockout@example.com";
+        register(email);
+        String path = "/internal/credentials/verify";
+        String wrongPassword = "{\"email\":\"" + email + "\",\"password\":\"wrong password\"}";
+        for (int attempt = 0; attempt < 5; attempt++) {
+            assertThat(json(send("POST", path, wrongPassword, "X-Service-Credential", SECRET))
+                    .get("valid").asBoolean()).isFalse();
+        }
+
+        String correctPassword = "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\"}";
+        assertThat(json(send("POST", path, correctPassword, "X-Service-Credential", SECRET))
+                .get("valid").asBoolean()).isFalse();
+        assertThat(jdbc.queryForObject(
+                "select failed_login_attempts = 5 and locked_until > now() from users where email = ?",
+                Boolean.class, email)).isTrue();
+
+        jdbc.update("update users set locked_until = now() - interval '1 minute' where email = ?", email);
+        assertThat(json(send("POST", path, correctPassword, "X-Service-Credential", SECRET))
+                .get("valid").asBoolean()).isTrue();
+        assertThat(jdbc.queryForObject(
+                "select failed_login_attempts = 0 and locked_until is null from users where email = ?",
+                Boolean.class, email)).isTrue();
+    }
+
+    @Test
     void publishesApiDocumentationWithoutInternalEndpoints() throws Exception {
         HttpResponse<String> response = send("GET", "/v3/api-docs", null);
         assertThat(response.statusCode()).isEqualTo(200);

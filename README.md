@@ -1,9 +1,8 @@
 # Online shopping backend
 
-This project is being built incrementally. The discovery server, configuration
-server, API gateway, user service and token service are implemented; the
-product and inventory services are also implemented. The remaining business
-service modules are placeholders.
+This is a Java/Spring microservices backend for an online shop. Its modules
+include service discovery and configuration, an API gateway, identity,
+catalog, stock, cart, order and mock payment services.
 
 ## Requirements
 
@@ -14,6 +13,66 @@ service modules are placeholders.
 The project uses Spring Boot 4.2.1 and Spring Cloud 2026.0.1. The
 [Spring Cloud release announcement](https://spring.io/blog/2026/12/18/spring-cloud-2026-0-1-has-been-released)
 confirms that this release train is based on that Spring Boot version.
+
+## Architecture
+
+- `discovery-server` provides Eureka service discovery; `config-server` serves
+  the checked-in `config-repo`.
+- `api-gateway` validates JWTs, applies Redis-backed rate limits, and routes
+  `/api/**` requests to services registered in Eureka.
+- `user-service` owns accounts and roles; `token-service` issues signed access
+  tokens and rotates opaque refresh tokens.
+- `product-service`, `inventory-service`, `cart-service`, `order-service` and
+  `payment-service` implement the shopping workflow. Order and payment
+  communicate with each other and other services through internal endpoints.
+- PostgreSQL stores service-owned data; Redis backs gateway rate limiting.
+  `service-common` supplies shared API errors, logging, rate limiting and
+  security support.
+
+The standard checkout and payment path is gateway → cart/order → inventory and
+product, then payment → internal order callback. The payment processor and
+refund processor are mocks, not real payment integrations.
+
+## Local setup
+
+1. Install Java 21, Maven 3.6.3+, Docker with Compose, and OpenSSL.
+2. Copy `.env.example` to `.env`. Fill in the required database passwords,
+   `INTERNAL_SERVICE_SECRET` (at least 32 characters), and
+   `JWT_PRIVATE_KEY_LOCATION`. To generate and safely add only a missing or
+   blank payment database password, run `.\Add-PaymentPassword.ps1`; it writes
+   the generated value to `.env` and does not print it.
+3. Generate an RSA private key outside the repository and set its path in
+   `.env`:
+
+   ```powershell
+   New-Item -ItemType Directory -Force "$env:USERPROFILE\.keys" | Out-Null
+   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$env:USERPROFILE\.keys\jwt-private.pem"
+   ```
+
+4. Run `mvn verify` from the repository root to build and test. To launch the
+   local stack, run `.\start-local.ps1`; it starts PostgreSQL/Redis, provisions
+   service databases, packages the applications, then starts and health-checks
+   each service. Stop the application processes and containers with
+   `.\stop-local.ps1`.
+
+The local scripts read `.env` to configure the child services. Keep `.env` and
+the signing key out of version control. The `mvn verify` tests use
+Testcontainers and need Docker; they do not require starting the application
+services or loading `.env`.
+
+## Known limitations
+
+- Payment/refunds are simulated; no real processor, card data handling,
+  settlement, or external payment guarantees are implemented.
+- The config server and local Compose infrastructure are intended for
+  development. Secure and isolate service/config endpoints before deployment.
+- The gateway rate limiter uses the immediate peer IP and does not trust
+  forwarded headers; callers behind a proxy share its rate limit.
+- Logout revokes refresh tokens but an issued access token remains usable until
+  its short expiration. There is no default administrator.
+- Cross-service checkout is recovered with retries, but there is no distributed
+  transaction; recovery and refund obligations depend on persisted service
+  state and idempotent callbacks.
 
 ## Build
 
@@ -99,8 +158,9 @@ include Micrometer trace and span IDs, and tracing can be exported to Zipkin.
    `JWT_PRIVATE_KEY_LOCATION` at it, for example
    `file:///C:/secure/jwt-private.pem`:
 
-   ```shell
-   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out jwt-private.pem
+   ```powershell
+   New-Item -ItemType Directory -Force "$env:USERPROFILE\.keys" | Out-Null
+   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$env:USERPROFILE\.keys\jwt-private.pem"
    ```
 
 3. Run `docker compose up -d --wait postgres redis`. PostgreSQL listens on
@@ -348,9 +408,27 @@ reservation expiry (or after cancellation), the response is
 durable refund obligation and process the refund idempotently. Repeating the
 callback returns the same saved result.
 Order-service recovery retries incomplete reservation, confirmation, release
-and cart-cleanup work after service timeouts or process restarts. A payment
-service is not implemented yet, so actual charge/refund execution is outside
-this module.
+and cart-cleanup work after service timeouts or process restarts.
+
+The mock payment service listens on port 8087 and uses its own
+`payment_service_db` database and `payment_service` PostgreSQL role. Set
+`PAYMENT_DB_PASSWORD` in `.env`. On an existing PostgreSQL volume, provision
+the role and database without resetting or deleting that volume:
+
+```shell
+docker compose up -d postgres
+docker compose --profile db-init run --rm payment-db-init
+```
+
+`POST /api/payments/{orderId}` requires the authenticated owner and an
+`Idempotency-Key`. The service loads the owner-scoped order from order-service,
+uses that service's total, and accepts only `PENDING_PAYMENT` orders. Each
+order can be charged once regardless of key reuse. Payment outcomes are
+reported to the internal order callback; pending callbacks are persisted and
+retried after outages or restarts. A `REFUND_REQUIRED` callback creates one
+mock refund per payment. Set `MOCK_PAYMENT_OUTCOME=FAILURE` to exercise the
+failure path; the default mock outcome is `SUCCESS`. Flyway manages the payment
+schema at startup.
 
 ## Modules
 

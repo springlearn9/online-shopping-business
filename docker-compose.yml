@@ -11,6 +11,7 @@ services:
       INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:-}
       CART_DB_PASSWORD: ${CART_DB_PASSWORD:-}
       ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:-}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-}
     volumes:
       - postgres-data:/var/lib/postgresql
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -87,6 +88,23 @@ services:
       - 'psql -v ON_ERROR_STOP=1 -v order_password="$${ORDER_DB_PASSWORD}" -f /docker-entrypoint-initdb.d/order-db.sql'
     volumes:
       - ./docker/postgres/order-db.sql:/docker-entrypoint-initdb.d/order-db.sql:ro
+
+  payment-db-init:
+    image: postgres:18-alpine
+    profiles: ["db-init"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:-}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - 'psql -v ON_ERROR_STOP=1 -v payment_password="$${PAYMENT_DB_PASSWORD}" -f /docker-entrypoint-initdb.d/payment-db.sql'
+    volumes:
+      - ./docker/postgres/payment-db.sql:/docker-entrypoint-initdb.d/payment-db.sql:ro
 
   redis:
     image: redis:8.4-alpine

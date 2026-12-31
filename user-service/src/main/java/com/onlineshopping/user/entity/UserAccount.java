@@ -1,6 +1,7 @@
 package com.onlineshopping.user.entity;
 
 import java.time.Instant;
+import java.time.Duration;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -23,6 +24,8 @@ public class UserAccount {
     private String lastName;
     private boolean enabled;
     private Instant createdAt;
+    private int failedLoginAttempts;
+    private Instant lockedUntil;
 
     @ManyToMany
     @JoinTable(name = "user_roles", joinColumns = @JoinColumn(name = "user_id"),
@@ -51,6 +54,26 @@ public class UserAccount {
     public void replaceRoles(Set<Role> newRoles) {
         roles.clear();
         roles.addAll(newRoles);
+    }
+
+    public boolean isLocked(Instant now) {
+        return lockedUntil != null && now.isBefore(lockedUntil);
+    }
+
+    public void recordFailedLogin(Instant now, int maxAttempts, Duration lockoutDuration) {
+        if (lockedUntil != null && !now.isBefore(lockedUntil)) {
+            failedLoginAttempts = 0;
+            lockedUntil = null;
+        }
+        failedLoginAttempts++;
+        if (failedLoginAttempts >= maxAttempts) {
+            lockedUntil = now.plus(lockoutDuration);
+        }
+    }
+
+    public void clearLoginFailures() {
+        failedLoginAttempts = 0;
+        lockedUntil = null;
     }
 
     public UUID getId() {
