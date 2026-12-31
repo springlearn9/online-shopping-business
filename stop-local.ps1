@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 
 $root = $PSScriptRoot
 $pidPath = Join-Path $root 'logs\pids'
-$services = @('discovery', 'config', 'gateway', 'user', 'token', 'product', 'inventory', 'cart', 'order')
+$services = @('discovery', 'config', 'gateway', 'user', 'token', 'product', 'inventory', 'cart', 'order', 'payment')
 
 if (Test-Path -LiteralPath $pidPath -PathType Container) {
     foreach ($service in $services) {
@@ -25,6 +25,7 @@ if (Test-Path -LiteralPath $pidPath -PathType Container) {
                 'inventory' { 'inventory-service\target\inventory-service-0.0.1-SNAPSHOT.jar' }
                 'cart' { 'cart-service\target\cart-service-0.0.1-SNAPSHOT.jar' }
                 'order' { 'order-service\target\order-service-0.0.1-SNAPSHOT.jar' }
+                'payment' { 'payment-service\target\payment-service-0.0.1-SNAPSHOT.jar' }
             }
             $expectedJar = Join-Path $root $jarRelativePath
             $stopped = $false

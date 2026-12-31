@@ -1,0 +1,45 @@
+server:
+  port: 8087
+
+spring:
+  datasource:
+    url: ${PAYMENT_DB_URL:jdbc:postgresql://localhost:5433/payment_service_db}
+    username: ${PAYMENT_DB_USERNAME:payment_service}
+    password: ${PAYMENT_DB_PASSWORD}
+  flyway:
+    enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWKS_URI:http://localhost:8082/.well-known/jwks.json}
+          issuer-uri: ${JWT_ISSUER:http://online-shopping/token-service}
+          audiences: ${JWT_AUDIENCE:online-shopping-api}
+
+app:
+  internal:
+    service-secret: ${INTERNAL_SERVICE_SECRET}
+  rate-limit:
+    requests-per-second: ${SERVICE_RATE_LIMIT:50}
+  recovery:
+    interval-ms: ${PAYMENT_RECOVERY_INTERVAL_MS:2000}
+  mock-payment:
+    outcome: ${MOCK_PAYMENT_OUTCOME:SUCCESS}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+logging:
+  structured:
+    format:
+      console: logstash

@@ -13,7 +13,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
@@ -24,6 +26,7 @@ import com.nimbusds.jose.crypto.RSASSAVerifier;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import com.onlineshopping.token.service.RefreshTokenCleanupTask;
 import com.sun.net.httpserver.HttpServer;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.junit.jupiter.api.AfterAll;
@@ -74,6 +77,9 @@ class TokenServiceApplicationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    private RefreshTokenCleanupTask cleanupTask;
+
+    @Autowired
     private CircuitBreaker circuitBreaker;
 
     @DynamicPropertySource
@@ -121,6 +127,38 @@ class TokenServiceApplicationTest {
                 .isNotEmpty()
                 .doesNotContain(refreshToken)
                 .allMatch(hash -> hash.matches("[0-9a-f]{64}"));
+    }
+
+    @Test
+    void cleanupDeletesExpiredRefreshTokensAndFamiliesButKeepsActiveOnes() {
+        Instant now = Instant.now();
+        UUID expiredFamilyId = UUID.randomUUID();
+        UUID activeFamilyId = UUID.randomUUID();
+        String expiredHash = "e".repeat(64);
+        String activeHash = "a".repeat(64);
+        Timestamp expiredAt = Timestamp.from(now.minusSeconds(1));
+        Timestamp createdBefore = Timestamp.from(now.minusSeconds(3600));
+        Timestamp createdNow = Timestamp.from(now);
+        Timestamp activeUntil = Timestamp.from(now.plusSeconds(3600));
+        jdbc.update("insert into token_families (id, user_id, created_at, expires_at) values (?, ?, ?, ?)",
+                expiredFamilyId, USER_ID, createdBefore, expiredAt);
+        jdbc.update("insert into refresh_tokens (token_hash, family_id, created_at, expires_at) values (?, ?, ?, ?)",
+                expiredHash, expiredFamilyId, createdBefore, expiredAt);
+        jdbc.update("insert into token_families (id, user_id, created_at, expires_at) values (?, ?, ?, ?)",
+                activeFamilyId, USER_ID, createdNow, activeUntil);
+        jdbc.update("insert into refresh_tokens (token_hash, family_id, created_at, expires_at) values (?, ?, ?, ?)",
+                activeHash, activeFamilyId, createdNow, activeUntil);
+
+        cleanupTask.cleanupExpired();
+
+        assertThat(jdbc.queryForObject("select count(*) from refresh_tokens where token_hash = ?", Integer.class,
+                expiredHash)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from token_families where id = ?", Integer.class,
+                expiredFamilyId)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from refresh_tokens where token_hash = ?", Integer.class,
+                activeHash)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from token_families where id = ?", Integer.class,
+                activeFamilyId)).isEqualTo(1);
     }
 
     @Test

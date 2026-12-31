@@ -1,6 +1,8 @@
 package com.onlineshopping.user.service;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -28,6 +30,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Transactional(readOnly = true)
 public class UserService {
     private static final int BCRYPT_MAX_BYTES = 72;
+    private static final int MAX_FAILED_LOGIN_ATTEMPTS = 5;
+    private static final Duration LOGIN_LOCKOUT_DURATION = Duration.ofMinutes(15);
 
     private final UserRepository users;
     private final RoleRepository roles;
@@ -65,16 +69,24 @@ public class UserService {
         }
     }
 
+    @Transactional
     public CredentialCheckResponse checkCredentials(CredentialCheckRequest request) {
         if (tooLong(request.password())) {
             return new CredentialCheckResponse(false, null);
         }
-        UserAccount user = users.findByEmail(normalize(request.email())).orElse(null);
+        UserAccount user = users.findByEmailForLogin(normalize(request.email())).orElse(null);
         boolean matches = passwordEncoder.matches(request.password(),
                 user == null ? dummyHash : user.getPasswordHash());
         if (user == null || !matches || !user.isEnabled()) {
+            if (user != null && user.isEnabled()) {
+                user.recordFailedLogin(Instant.now(), MAX_FAILED_LOGIN_ATTEMPTS, LOGIN_LOCKOUT_DURATION);
+            }
             return new CredentialCheckResponse(false, null);
         }
+        if (user.isLocked(Instant.now())) {
+            return new CredentialCheckResponse(false, null);
+        }
+        user.clearLoginFailures();
         return new CredentialCheckResponse(true, mapper.toIdentity(user));
     }
 

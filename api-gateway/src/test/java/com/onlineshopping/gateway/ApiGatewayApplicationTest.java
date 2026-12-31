@@ -94,6 +94,9 @@ class ApiGatewayApplicationTest {
             assertThat(response.statusCode()).as(path).isEqualTo(200);
             assertThat(response.body()).isEqualTo(path);
         }
+        HttpResponse<String> payment = request("POST", "/api/payments/1", token);
+        assertThat(payment.statusCode()).isEqualTo(200);
+        assertThat(payment.body()).isEqualTo("/api/payments/1");
     }
 
     @Test

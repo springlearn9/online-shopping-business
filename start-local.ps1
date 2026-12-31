@@ -31,6 +31,7 @@ $requiredSettings = @(
     'INVENTORY_DB_PASSWORD',
     'CART_DB_PASSWORD',
     'ORDER_DB_PASSWORD',
+    'PAYMENT_DB_PASSWORD',
     'INTERNAL_SERVICE_SECRET',
     'JWT_PRIVATE_KEY_LOCATION'
 )
@@ -113,7 +114,7 @@ function Write-ServiceFailure {
 Push-Location $root
 try {
     Invoke-CheckedCommand -FilePath 'docker' -ArgumentList @('compose', 'up', '-d', '--wait', 'postgres', 'redis')
-    foreach ($dbInitService in @('product-db-init', 'inventory-db-init', 'cart-db-init', 'order-db-init')) {
+    foreach ($dbInitService in @('product-db-init', 'inventory-db-init', 'cart-db-init', 'order-db-init', 'payment-db-init')) {
         Invoke-CheckedCommand -FilePath 'docker' -ArgumentList @('compose', '--profile', 'db-init', 'run', '--rm', $dbInitService)
     }
 
@@ -132,7 +133,8 @@ try {
         @{ Name = 'product'; Jar = 'product-service\target\product-service-0.0.1-SNAPSHOT.jar'; Health = 'http://localhost:8083/actuator/health' },
         @{ Name = 'inventory'; Jar = 'inventory-service\target\inventory-service-0.0.1-SNAPSHOT.jar'; Health = 'http://localhost:8084/actuator/health' },
         @{ Name = 'cart'; Jar = 'cart-service\target\cart-service-0.0.1-SNAPSHOT.jar'; Health = 'http://localhost:8085/actuator/health' },
-        @{ Name = 'order'; Jar = 'order-service\target\order-service-0.0.1-SNAPSHOT.jar'; Health = 'http://localhost:8086/actuator/health' }
+        @{ Name = 'order'; Jar = 'order-service\target\order-service-0.0.1-SNAPSHOT.jar'; Health = 'http://localhost:8086/actuator/health' },
+        @{ Name = 'payment'; Jar = 'payment-service\target\payment-service-0.0.1-SNAPSHOT.jar'; Health = 'http://localhost:8087/actuator/health' }
     )
 
     foreach ($service in $services) {
